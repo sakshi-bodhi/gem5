@@ -82,7 +82,6 @@ DMASequencer::makeRequest(PacketPtr pkt)
     if (m_outstanding_count == m_max_outstanding_requests) {
         return RequestStatus_BufferFull;
     }
-//    std::cout << curTick() << "\t" << name() << "\t" << pkt->getAddr() << "\t" << pkt->id << "\t" << pkt->req << "\t 2. SAKSHI DEBUG makeRequest() in DMA Sequencer\n ";
 
     Addr paddr = pkt->getAddr();
     uint8_t* data =  pkt->getPtr<uint8_t>();
@@ -206,7 +205,6 @@ DMASequencer::issueNext(const Addr& address)
             setData(&active_request.data[active_request.bytes_completed],
                     0, msg->getLen());
     }
-    //std::cout << curTick() << "\t" << name() << "\t" << pkt->getAddr() << "\t" << pkt->id << "\t" << pkt->req << "\t 2. SAKSHI DEBUG issueNext() in DMA Sequencer\n ";
 
     assert(m_mandatory_q_ptr != NULL);
     m_mandatory_q_ptr->enqueue(msg, clockEdge(), cyclesToTicks(Cycles(1)));

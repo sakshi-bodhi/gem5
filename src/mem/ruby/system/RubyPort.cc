@@ -290,7 +290,6 @@ RubyPort::MemResponsePort::recvTimingReq(PacketPtr pkt)
     pkt->pushSenderState(new SenderState(this));
 
     // Submit the ruby request
-//    std::cout << curTick() << "\tSAKSHI_DEBUG RubyPort makeRequest()\t" << name() << "\tpkt->req " << pkt->req << "\tpkt->req->PC" << pkt->req->getPC() << "\tpktAddr" << pkt->getAddr() << "\n";
     RequestStatus requestStatus = ruby_port->makeRequest(pkt);
 
     // If the request successfully issued then we should return true.

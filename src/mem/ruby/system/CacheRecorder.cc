@@ -112,8 +112,6 @@ CacheRecorder::enqueueNextFetchRequest()
         TraceRecord* traceRecord = (TraceRecord*) (m_uncompressed_trace +
                                                                 m_bytes_read);
 
-//        std::cout << curTick() << "\t" << name() << "\t" << "\t SAKSHI DEBUG enqueueNextFetchRequest() calls makeRequest()\n ";
-
         DPRINTF(RubyCacheTrace, "Issuing %s\n", *traceRecord);
 
         for (int rec_bytes_read = 0; rec_bytes_read < m_block_size_bytes;

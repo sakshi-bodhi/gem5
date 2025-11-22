@@ -53,8 +53,8 @@ class MessageBuffer(SimObject):
     cxx_header = "mem/ruby/network/MessageBuffer.hh"
 
     ordered = Param.Bool(False, "Whether the buffer is ordered")
-    buffer_size = Param.Unsigned(0, "Maximum number of entries to buffer \
-                                     (0 allows infinite entries)")
+    buffer_size = Param.Unsigned(64, "Maximum number of entries to buffer \
+                                     (0 allows infinite entries)")#GAUTAM changed the number
     randomization = Param.MessageRandomization('ruby_system',
                                        "Randomization parameter")
     allow_zero_latency = Param.Bool(False, "Allows messages to be enqueued \

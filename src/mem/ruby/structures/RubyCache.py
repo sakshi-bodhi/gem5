@@ -43,7 +43,7 @@ class RubyCache(SimObject):
 
     dataArrayBanks = Param.Int(1, "Number of banks for the data array")
     tagArrayBanks = Param.Int(1, "Number of banks for the tag array")
-    dataAccessLatency = Param.Cycles(1, "cycles for a data array access")
-    tagAccessLatency = Param.Cycles(1, "cycles for a tag array access")
-    resourceStalls = Param.Bool(False, "stall if there is a resource failure")
+    dataAccessLatency = Param.Cycles(1, "cycles for a data array access")#GAUTAM - CAUTION - THESE ARE NOT BEING USED
+    tagAccessLatency = Param.Cycles(1, "cycles for a tag array access")#GAUTAM - CAUTION - THIS NOT BEING USED
+    resourceStalls = Param.Bool(True, "stall if there is a resource failure")#CHANGED FALSE TO TRUE
     ruby_system = Param.RubySystem(Parent.any, "")

@@ -41,9 +41,12 @@
 machine(MachineType:L1Cache, "MESI Directory L1 Cache CMP")
  : CacheMemory * cache;
    int l2_select_num_bits;
-   Cycles l1_request_latency := 2;
-   Cycles l1_response_latency := 2;
-   Cycles to_l2_latency := 1;
+   Cycles l1_request_latency := 10;//GAUTAM changed the value of follwing three variables
+   Cycles l1_response_latency := 10;
+   Cycles to_l2_latency := 5;
+  Cycles coherence_latency := 5;//GAUTAM - added three variables
+   Cycles data_latency := 10;//GAUTAM
+   Cycles retry_latency := 5;//GAUTAM
 
    // Message Buffers between the L1 and the L0 Cache
    // From the L1 cache to the L0 cache
@@ -178,6 +181,7 @@ machine(MachineType:L1Cache, "MESI Directory L1 Cache CMP")
   void wakeUpBuffers(Addr a);
   void wakeUpAllBuffers(Addr a);
   void profileMsgDelay(int virtualNetworkType, Cycles c);
+  void scheduleWakeup(Cycles latency);//GAUTAM - added this declaration, function is defined in AbstractController.hh
 
   // inclusive cache returns L1 entries only
   Entry getCacheEntry(Addr addr), return_by_pointer="yes" {
@@ -287,8 +291,10 @@ machine(MachineType:L1Cache, "MESI Directory L1 Cache CMP")
 
   // Response From the L2 Cache to this L1 cache
   in_port(responseNetwork_in, ResponseMsg, responseFromL2, rank = 2) {
+  	if(cache.checkResourceAvailable(CacheResourceType:DataArray)){//GAUTAM - this does the blocking
     if (responseNetwork_in.isReady(clockEdge())) {
       peek(responseNetwork_in, ResponseMsg) {
+      	cache.recordRequestType(CacheRequestType:DataArrayWrite, in_msg.addr, data_latency);//GAUTAM - reserve the cache
         assert(in_msg.Destination.isElement(machineID));
 
         Entry cache_entry := getCacheEntry(in_msg.addr);
@@ -321,12 +327,17 @@ machine(MachineType:L1Cache, "MESI Directory L1 Cache CMP")
         }
       }
     }
+    }else{
+    	scheduleWakeup(data_latency);//GAUTAM
+    }
   }
 
   // Request to this L1 cache from the shared L2
   in_port(requestNetwork_in, RequestMsg, requestFromL2, rank = 1) {
+  	if(cache.checkResourceAvailable(CacheResourceType:DataArray)){//GAUTAM
     if(requestNetwork_in.isReady(clockEdge())) {
       peek(requestNetwork_in, RequestMsg) {
+      	cache.recordRequestType(CacheRequestType:DataArrayWrite, in_msg.addr, data_latency);//GAUTAM
         assert(in_msg.Destination.isElement(machineID));
         Entry cache_entry := getCacheEntry(in_msg.addr);
         TBE tbe := TBEs[in_msg.addr];
@@ -358,12 +369,17 @@ machine(MachineType:L1Cache, "MESI Directory L1 Cache CMP")
         }
       }
     }
+    }else{
+    	scheduleWakeup(data_latency);//GAUTAM
+    }
   }
 
   // Requests to this L1 cache from the L0 cache.
   in_port(messageBufferFromL0_in, CoherenceMsg, bufferFromL0, rank = 0) {
+  	if(cache.checkResourceAvailable(CacheResourceType:DataArray)){//GAUTAM
     if (messageBufferFromL0_in.isReady(clockEdge())) {
       peek(messageBufferFromL0_in, CoherenceMsg) {
+      	cache.recordRequestType(CacheRequestType:DataArrayWrite, in_msg.addr, coherence_latency);//GAUTAM
         Entry cache_entry := getCacheEntry(in_msg.addr);
         TBE tbe := TBEs[in_msg.addr];
 
@@ -402,6 +418,9 @@ machine(MachineType:L1Cache, "MESI Directory L1 Cache CMP")
             }
         }
       }
+    }
+    }else{
+    	scheduleWakeup(coherence_latency);//GAUTAM
     }
   }
 

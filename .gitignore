@@ -35,3 +35,6 @@ configs/dram/lowp_sweep.cfg
 /src/systemc/*
 /src/arch/*
 /src/dev/*
+/ext/*
+/site_scons/*
+

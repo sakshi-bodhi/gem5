@@ -250,8 +250,6 @@ MessageBuffer::enqueue(MsgPtr message, Tick current_time, Tick delta)
         }
     }
 
-//    std::cout << curTick() << "\tSAKSHI_DEBUG MessageBuffer enqueue()\t" << name() << "\tMsgPtr: " << message << "\tMsg->getIncomingLink: " << message->getIncomingLink() << "\tDelta: " << delta << "\tarrival_time: " << arrival_time << "\n";
-
     // Check the arrival time
     assert(arrival_time >= current_time);
     if (m_strict_fifo) {
@@ -305,12 +303,10 @@ MessageBuffer::dequeue(Tick current_time, bool decrement_messages)
 
     // get MsgPtr of the message about to be dequeued
     MsgPtr message = m_prio_heap.front();
-
+    //std::cout<<gem5::curTick()<<" MessageBuffer::dequeue "<<this->name()<<" "<<*message<<" size "<<m_prio_heap.size()-1<<'\n';
     // get the delay cycles
     message->updateDelayedTicks(current_time);
     Tick delay = message->getDelayedTicks();
-
-//    std::cout << curTick() << "\tSAKSHI_DEBUG MessageBuffer dequeue()\t" << name() << "\tMsgPtr: " << message << "\tMsgIncomingLink: " << message->getIncomingLink() << "\tDelay: " << delay << "\n";
 
     // record previous size and time so the current buffer size isn't
     // adjusted until schd cycle

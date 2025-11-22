@@ -193,7 +193,7 @@ CacheMemory::tryCacheAccess(Addr address, RubyRequestType type,
         m_replacementPolicy_ptr->touch(entry->replacementData);
         entry->setLastAccess(curTick());
         data_ptr = &(entry->getDataBlk());
-        //std::cout << curTick() << "\t" << name() << "\tAddress " << entry->m_Address << "\tRubyRequestType " << type << "\t" << pkt->req << "\t 2. SAKSHI DEBUG tryCacheAccess() in CacheMemory\n ";
+
         if (entry->m_Permission == AccessPermission_Read_Write) {
             return true;
         }
@@ -608,29 +608,29 @@ CacheMemoryStats::CacheMemoryStats(statistics::Group *parent)
 // assumption: SLICC generated files will only call this function
 // once **all** resources are granted
 void
-CacheMemory::recordRequestType(CacheRequestType requestType, Addr addr)
-{
+CacheMemory::recordRequestType(CacheRequestType requestType, Addr addr, Cycles latency)
+{//GAUTAM - changed the function signature, added a parameter delay cycles.
     DPRINTF(RubyStats, "Recorded statistic: %s\n",
             CacheRequestType_to_string(requestType));
     switch(requestType) {
     case CacheRequestType_DataArrayRead:
         if (m_resource_stalls)
-            dataArray.reserve(addressToCacheSet(addr));
+            dataArray.reserve(addressToCacheSet(addr), latency);//GAUTAM
         cacheMemoryStats.numDataArrayReads++;
         return;
     case CacheRequestType_DataArrayWrite:
         if (m_resource_stalls)
-            dataArray.reserve(addressToCacheSet(addr));
+            dataArray.reserve(addressToCacheSet(addr), latency);//GAUTAM
         cacheMemoryStats.numDataArrayWrites++;
         return;
     case CacheRequestType_TagArrayRead:
         if (m_resource_stalls)
-            tagArray.reserve(addressToCacheSet(addr));
+            tagArray.reserve(addressToCacheSet(addr), latency);//GAUTAM
         cacheMemoryStats.numTagArrayReads++;
         return;
     case CacheRequestType_TagArrayWrite:
         if (m_resource_stalls)
-            tagArray.reserve(addressToCacheSet(addr));
+            tagArray.reserve(addressToCacheSet(addr), latency);//GAUTAM
         cacheMemoryStats.numTagArrayWrites++;
         return;
     default:
@@ -640,8 +640,9 @@ CacheMemory::recordRequestType(CacheRequestType requestType, Addr addr)
 }
 
 bool
-CacheMemory::checkResourceAvailable(CacheResourceType res, Addr addr)
+CacheMemory::checkResourceAvailable(CacheResourceType res)//, Addr addr)//GAUTAM
 {
+	Addr addr = Addr(1024);//since only one bank in the cacheMemory all addresses map to the same bank
     if (!m_resource_stalls) {
         return true;
     }

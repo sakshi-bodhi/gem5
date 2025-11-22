@@ -93,7 +93,9 @@ class Message
     { panic("functionalRead(Packet,WriteMask) not implemented"); }
     virtual bool functionalWrite(Packet *pkt)
     { panic("functionalWrite(Packet) not implemented"); }
-
+    virtual MachineID& getRequestor(){//GAUTAM
+		  panic("getRequestor() not implemented");
+	  }
     //! Update the delay this message has experienced so far.
     void updateDelayedTicks(Tick curTime)
     {

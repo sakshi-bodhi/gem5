@@ -62,6 +62,7 @@ external_type(Scalar, primitive="yes");
 structure(OutPort, external = "yes", primitive="yes") {
     void enqueueDeferredMessages(Addr addr, Tick curTime, Tick delay);
     bool isDeferredMsgMapEmpty(Addr addr);
+    bool areNSlotsAvailable(int n, Tick current_time);//GAUTAM
 }
 
 structure(InPort, external = "yes", primitive="yes") {
@@ -72,6 +73,7 @@ structure(InPort, external = "yes", primitive="yes") {
   bool isStallMapEmpty();
   int getStallMapSize();
   bool hasStalledMsg(Addr addr);
+  void rearrange();//GAUTAM
 }
 
 external_type(NodeID, default="0", primitive="yes");
@@ -209,8 +211,8 @@ structure (CacheMemory, external = "yes") {
   void setMRU(Addr);
   void setMRU(Addr, int);
   void setMRU(AbstractCacheEntry);
-  void recordRequestType(CacheRequestType, Addr);
-  bool checkResourceAvailable(CacheResourceType, Addr);
+  void recordRequestType(CacheRequestType, Addr, Cycles);//GAUTAM
+  bool checkResourceAvailable(CacheResourceType);//GAUTAM
 
   // hardware transactional memory
   void htmCommitTransaction();

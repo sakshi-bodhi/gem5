@@ -146,8 +146,8 @@ class CacheMemory : public SimObject
     void print(std::ostream& out) const;
     void printData(std::ostream& out) const;
 
-    bool checkResourceAvailable(CacheResourceType res, Addr addr);
-    void recordRequestType(CacheRequestType requestType, Addr addr);
+    bool checkResourceAvailable(CacheResourceType res);//, Addr);GAUTAM
+    void recordRequestType(CacheRequestType requestType, Addr addr, Cycles latency);//GAUTAM
 
     // hardware transactional memory
     void htmAbortTransaction();

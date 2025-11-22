@@ -44,6 +44,7 @@ machine(MachineType:L0Cache, "MESI Directory L0 Cache")
    CacheMemory * Dcache;
    Cycles request_latency := 2;
    Cycles response_latency := 2;
+   Cycles retry_latency := 5;//GAUTAM changed the number
    bool send_evictions;
 
    RubyPrefetcher * prefetcher;
@@ -181,6 +182,7 @@ machine(MachineType:L0Cache, "MESI Directory L0 Cache")
   void wakeUpBuffers(Addr a);
   void wakeUpAllBuffers(Addr a);
   void profileMsgDelay(int virtualNetworkType, Cycles c);
+  void scheduleWakeup(Cycles latency);//GAUTAM added this declaration
   MachineID mapAddressToMachine(Addr addr, MachineType mtype);
 
   // inclusive cache returns L0 entries only
@@ -322,93 +324,97 @@ machine(MachineType:L0Cache, "MESI Directory L0 Cache")
   // searches of all entries in the queue, not just the head msg. All
   // msgs in the structure can be invalidated if a demand miss matches.
   in_port(optionalQueue_in, RubyRequest, prefetchQueue, desc="...", rank = 2) {
-    if (optionalQueue_in.isReady(clockEdge())) {
-      peek(optionalQueue_in, RubyRequest) {
-        // first check for valid address
-        MachineID mid := mapAddressToMachine(in_msg.LineAddress, MachineType:Directory);
-        NodeID nid := machineIDToNodeID(mid);
-        int nidint := IDToInt(nid);
-        int numDirs := machineCount(MachineType:Directory);
-        if (nidint >= numDirs) {
-          Entry cache_entry := static_cast(Entry, "pointer", Dcache.getNullEntry());
-          TBE tbe := TBEs.getNullEntry();
-          trigger(Event:PF_Bad_Addr, in_msg.LineAddress, cache_entry, tbe);
-        } else if (in_msg.Type == RubyRequestType:IFETCH) {
-          // Instruction Prefetch
-          Entry icache_entry := getICacheEntry(in_msg.LineAddress);
-          if (is_valid(icache_entry)) {
-            // The block to be prefetched is already present in the
-            // cache. This request will be made benign and cause the
-            // prefetch queue to be popped.
-            trigger(prefetch_request_type_to_event(in_msg.Type),
-                    in_msg.LineAddress,
-                    icache_entry, TBEs[in_msg.LineAddress]);
-          }
+    if(requestNetwork_out.areNSlotsAvailable(1,clockEdge())){//GAUTAM
+      if (optionalQueue_in.isReady(clockEdge())) {
+        peek(optionalQueue_in, RubyRequest) {
+          // first check for valid address
+          MachineID mid := mapAddressToMachine(in_msg.LineAddress, MachineType:Directory);
+          NodeID nid := machineIDToNodeID(mid);
+          int nidint := IDToInt(nid);
+          int numDirs := machineCount(MachineType:Directory);
+          if (nidint >= numDirs) {
+            Entry cache_entry := static_cast(Entry, "pointer", Dcache.getNullEntry());
+            TBE tbe := TBEs.getNullEntry();
+            trigger(Event:PF_Bad_Addr, in_msg.LineAddress, cache_entry, tbe);
+          } else if (in_msg.Type == RubyRequestType:IFETCH) {
+            // Instruction Prefetch
+            Entry icache_entry := getICacheEntry(in_msg.LineAddress);
+            if (is_valid(icache_entry)) {
+              // The block to be prefetched is already present in the
+              // cache. This request will be made benign and cause the
+              // prefetch queue to be popped.
+              trigger(prefetch_request_type_to_event(in_msg.Type),
+                      in_msg.LineAddress,
+                      icache_entry, TBEs[in_msg.LineAddress]);
+            }
 
-          // Check to see if it is in the L0-D
-          Entry cache_entry := getDCacheEntry(in_msg.LineAddress);
-          if (is_valid(cache_entry)) {
-            // The block is in the wrong L0 cache. We should drop
-            // this request.
-            trigger(prefetch_request_type_to_event(in_msg.Type),
-                    in_msg.LineAddress,
-                    cache_entry, TBEs[in_msg.LineAddress]);
-          }
+            // Check to see if it is in the L0-D
+            Entry cache_entry := getDCacheEntry(in_msg.LineAddress);
+            if (is_valid(cache_entry)) {
+              // The block is in the wrong L0 cache. We should drop
+              // this request.
+              trigger(prefetch_request_type_to_event(in_msg.Type),
+                      in_msg.LineAddress,
+                      cache_entry, TBEs[in_msg.LineAddress]);
+            }
 
-          if (Icache.cacheAvail(in_msg.LineAddress)) {
-            // L0-I does't have the line, but we have space for it
-            // in the L0-I so let's see if the L1 has it
-            trigger(prefetch_request_type_to_event(in_msg.Type),
-                    in_msg.LineAddress,
-                    icache_entry, TBEs[in_msg.LineAddress]);
+            if (Icache.cacheAvail(in_msg.LineAddress)) {
+              // L0-I does't have the line, but we have space for it
+              // in the L0-I so let's see if the L1 has it
+              trigger(prefetch_request_type_to_event(in_msg.Type),
+                      in_msg.LineAddress,
+                      icache_entry, TBEs[in_msg.LineAddress]);
+            } else {
+              // No room in the L0-I, so we need to make room in the L0-I
+              Addr addr := Icache.cacheProbe(in_msg.LineAddress);
+              check_on_cache_probe(optionalQueue_in, addr);
+
+              trigger(Event:PF_L0_Replacement, addr,
+                      getICacheEntry(addr),
+                      TBEs[addr]);
+            }
           } else {
-            // No room in the L0-I, so we need to make room in the L0-I
-            Addr addr := Icache.cacheProbe(in_msg.LineAddress);
-            check_on_cache_probe(optionalQueue_in, addr);
+            // Data prefetch
+            Entry cache_entry := getDCacheEntry(in_msg.LineAddress);
+            if (is_valid(cache_entry)) {
+              // The block to be prefetched is already present in the
+              // cache. This request will be made benign and cause the
+              // prefetch queue to be popped.
+              trigger(prefetch_request_type_to_event(in_msg.Type),
+                      in_msg.LineAddress,
+                      cache_entry, TBEs[in_msg.LineAddress]);
+            }
 
-            trigger(Event:PF_L0_Replacement, addr,
-                    getICacheEntry(addr),
-                    TBEs[addr]);
-          }
-        } else {
-          // Data prefetch
-          Entry cache_entry := getDCacheEntry(in_msg.LineAddress);
-          if (is_valid(cache_entry)) {
-            // The block to be prefetched is already present in the
-            // cache. This request will be made benign and cause the
-            // prefetch queue to be popped.
-            trigger(prefetch_request_type_to_event(in_msg.Type),
-                    in_msg.LineAddress,
-                    cache_entry, TBEs[in_msg.LineAddress]);
-          }
+            // Check to see if it is in the L0-I
+            Entry icache_entry := getICacheEntry(in_msg.LineAddress);
+            if (is_valid(icache_entry)) {
+              // The block is in the wrong L0. Just drop the prefetch
+              // request.
+              trigger(prefetch_request_type_to_event(in_msg.Type),
+                      in_msg.LineAddress,
+                      icache_entry, TBEs[in_msg.LineAddress]);
+            }
 
-          // Check to see if it is in the L0-I
-          Entry icache_entry := getICacheEntry(in_msg.LineAddress);
-          if (is_valid(icache_entry)) {
-            // The block is in the wrong L0. Just drop the prefetch
-            // request.
-            trigger(prefetch_request_type_to_event(in_msg.Type),
-                    in_msg.LineAddress,
-                    icache_entry, TBEs[in_msg.LineAddress]);
-          }
+            if (Dcache.cacheAvail(in_msg.LineAddress)) {
+              // L0-D does't have the line, but we have space for it in
+              // the L0-D let's see if the L1 has it
+              trigger(prefetch_request_type_to_event(in_msg.Type),
+                      in_msg.LineAddress,
+                      cache_entry, TBEs[in_msg.LineAddress]);
+            } else {
+              // No room in the L0-D, so we need to make room in the L0-D
+              Addr addr := Dcache.cacheProbe(in_msg.LineAddress);
+              check_on_cache_probe(optionalQueue_in, addr);
 
-          if (Dcache.cacheAvail(in_msg.LineAddress)) {
-            // L0-D does't have the line, but we have space for it in
-            // the L0-D let's see if the L1 has it
-            trigger(prefetch_request_type_to_event(in_msg.Type),
-                    in_msg.LineAddress,
-                    cache_entry, TBEs[in_msg.LineAddress]);
-          } else {
-            // No room in the L0-D, so we need to make room in the L0-D
-            Addr addr := Dcache.cacheProbe(in_msg.LineAddress);
-            check_on_cache_probe(optionalQueue_in, addr);
-
-            trigger(Event:PF_L0_Replacement, addr,
-                    getDCacheEntry(addr),
-                    TBEs[addr]);
+              trigger(Event:PF_L0_Replacement, addr,
+                      getDCacheEntry(addr),
+                      TBEs[addr]);
+            }
           }
         }
       }
+    }else{//GAUTAM
+      scheduleWakeup(retry_latency);
     }
   }
 
@@ -452,94 +458,98 @@ machine(MachineType:L0Cache, "MESI Directory L0 Cache")
 
   // Mandatory Queue betweens Node's CPU and it's L0 caches
   in_port(mandatoryQueue_in, RubyRequest, mandatoryQueue, desc="...", rank = 0) {
-    if (mandatoryQueue_in.isReady(clockEdge())) {
-      peek(mandatoryQueue_in, RubyRequest, block_on="LineAddress") {
+    if(requestNetwork_out.areNSlotsAvailable(1,clockEdge())){//GAUTAM - this is used to avoid taking requests when outport is full
+      if (mandatoryQueue_in.isReady(clockEdge())) {
+        peek(mandatoryQueue_in, RubyRequest, block_on="LineAddress") {
 
-        // Check for data access to blocks in I-cache and ifetchs to blocks in D-cache
+          // Check for data access to blocks in I-cache and ifetchs to blocks in D-cache
 
-        if (in_msg.Type == RubyRequestType:IFETCH) {
-          // ** INSTRUCTION ACCESS ***
+          if (in_msg.Type == RubyRequestType:IFETCH) {
+            // ** INSTRUCTION ACCESS ***
 
-          Entry Icache_entry := getICacheEntry(in_msg.LineAddress);
-          if (is_valid(Icache_entry)) {
-            // The tag matches for the L0, so the L0 asks the L2 for it.
-            trigger(mandatory_request_type_to_event(in_msg.Type), in_msg.LineAddress,
-                    Icache_entry, TBEs[in_msg.LineAddress]);
-          } else {
-
-            // Check to see if it is in the OTHER L0
-            Entry Dcache_entry := getDCacheEntry(in_msg.LineAddress);
-            if (is_valid(Dcache_entry)) {
-              // The block is in the wrong L0, put the request on the queue to the shared L2
-              trigger(Event:L0_Replacement, in_msg.LineAddress,
-                      Dcache_entry, TBEs[in_msg.LineAddress]);
-            }
-
-            if (Icache.cacheAvail(in_msg.LineAddress)) {
-              // L0 does't have the line, but we have space for it
-              // in the L0 so let's see if the L2 has it
+            Entry Icache_entry := getICacheEntry(in_msg.LineAddress);
+            if (is_valid(Icache_entry)) {
+              // The tag matches for the L0, so the L0 asks the L2 for it.
               trigger(mandatory_request_type_to_event(in_msg.Type), in_msg.LineAddress,
                       Icache_entry, TBEs[in_msg.LineAddress]);
             } else {
-              // No room in the L0, so we need to make room in the L0
-              // Check if the line we want to evict is not locked
-              Addr addr := Icache.cacheProbe(in_msg.LineAddress);
-              check_on_cache_probe(mandatoryQueue_in, addr);
-              trigger(Event:L0_Replacement, addr,
-                      getICacheEntry(addr),
-                      TBEs[addr]);
-            }
-          }
-        } else {
-          // *** DATA ACCESS ***
-          Entry Dcache_entry := getDCacheEntry(in_msg.LineAddress);
 
-          // early out for failed store conditionals
-
-          if (in_msg.Type == RubyRequestType:Store_Conditional) {
-              if (!sequencer.llscCheckMonitor(in_msg.LineAddress)) {
-                trigger(Event:Failed_SC, in_msg.LineAddress,
-                        Dcache_entry, TBEs[in_msg.LineAddress]);
-            }
-          }
-
-          if (is_valid(Dcache_entry)) {
-            // The tag matches for the L0, so the L0 ask the L1 for it
-            trigger(mandatory_request_type_to_event(in_msg.Type), in_msg.LineAddress,
-                    Dcache_entry, TBEs[in_msg.LineAddress]);
-          } else {
-            // if the request is not valid, the store conditional will fail
-            if (in_msg.Type == RubyRequestType:Store_Conditional) {
-                // if the line is not valid, it can't be locked
-                trigger(Event:Failed_SC, in_msg.LineAddress,
-                        Dcache_entry, TBEs[in_msg.LineAddress]);
-            } else {
               // Check to see if it is in the OTHER L0
-              Entry Icache_entry := getICacheEntry(in_msg.LineAddress);
-              if (is_valid(Icache_entry)) {
-                // The block is in the wrong L0, put the request on the queue to the private L1
+              Entry Dcache_entry := getDCacheEntry(in_msg.LineAddress);
+              if (is_valid(Dcache_entry)) {
+                // The block is in the wrong L0, put the request on the queue to the shared L2
                 trigger(Event:L0_Replacement, in_msg.LineAddress,
-                        Icache_entry, TBEs[in_msg.LineAddress]);
+                        Dcache_entry, TBEs[in_msg.LineAddress]);
               }
 
-              if (Dcache.cacheAvail(in_msg.LineAddress)) {
-                // L1 does't have the line, but we have space for it
-                // in the L0 let's see if the L1 has it
+              if (Icache.cacheAvail(in_msg.LineAddress)) {
+                // L0 does't have the line, but we have space for it
+                // in the L0 so let's see if the L2 has it
                 trigger(mandatory_request_type_to_event(in_msg.Type), in_msg.LineAddress,
-                        Dcache_entry, TBEs[in_msg.LineAddress]);
+                        Icache_entry, TBEs[in_msg.LineAddress]);
               } else {
-                // No room in the L1, so we need to make room in the L0
+                // No room in the L0, so we need to make room in the L0
                 // Check if the line we want to evict is not locked
-                Addr addr := Dcache.cacheProbe(in_msg.LineAddress);
+                Addr addr := Icache.cacheProbe(in_msg.LineAddress);
                 check_on_cache_probe(mandatoryQueue_in, addr);
                 trigger(Event:L0_Replacement, addr,
-                        getDCacheEntry(addr),
+                        getICacheEntry(addr),
                         TBEs[addr]);
+              }
+            }
+          } else {
+            // *** DATA ACCESS ***
+            Entry Dcache_entry := getDCacheEntry(in_msg.LineAddress);
+
+            // early out for failed store conditionals
+
+            if (in_msg.Type == RubyRequestType:Store_Conditional) {
+                if (!sequencer.llscCheckMonitor(in_msg.LineAddress)) {
+                  trigger(Event:Failed_SC, in_msg.LineAddress,
+                          Dcache_entry, TBEs[in_msg.LineAddress]);
+              }
+            }
+
+            if (is_valid(Dcache_entry)) {
+              // The tag matches for the L0, so the L0 ask the L1 for it
+              trigger(mandatory_request_type_to_event(in_msg.Type), in_msg.LineAddress,
+                      Dcache_entry, TBEs[in_msg.LineAddress]);
+            } else {
+              // if the request is not valid, the store conditional will fail
+              if (in_msg.Type == RubyRequestType:Store_Conditional) {
+                  // if the line is not valid, it can't be locked
+                  trigger(Event:Failed_SC, in_msg.LineAddress,
+                          Dcache_entry, TBEs[in_msg.LineAddress]);
+              } else {
+                // Check to see if it is in the OTHER L0
+                Entry Icache_entry := getICacheEntry(in_msg.LineAddress);
+                if (is_valid(Icache_entry)) {
+                  // The block is in the wrong L0, put the request on the queue to the private L1
+                  trigger(Event:L0_Replacement, in_msg.LineAddress,
+                          Icache_entry, TBEs[in_msg.LineAddress]);
+                }
+
+                if (Dcache.cacheAvail(in_msg.LineAddress)) {
+                  // L1 does't have the line, but we have space for it
+                  // in the L0 let's see if the L1 has it
+                  trigger(mandatory_request_type_to_event(in_msg.Type), in_msg.LineAddress,
+                          Dcache_entry, TBEs[in_msg.LineAddress]);
+                } else {
+                  // No room in the L1, so we need to make room in the L0
+                  // Check if the line we want to evict is not locked
+                  Addr addr := Dcache.cacheProbe(in_msg.LineAddress);
+                  check_on_cache_probe(mandatoryQueue_in, addr);
+                  trigger(Event:L0_Replacement, addr,
+                          getDCacheEntry(addr),
+                          TBEs[addr]);
+                }
               }
             }
           }
         }
       }
+    }else{//GAUTAM
+      scheduleWakeup(retry_latency);
     }
   }
 

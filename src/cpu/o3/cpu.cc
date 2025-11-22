@@ -61,7 +61,10 @@
 #include "sim/process.hh"
 #include "sim/stat_control.hh"
 #include "sim/system.hh"
+#include "sim/pseudo_inst.hh"//GAUTAM includes
+#include <vector>//GAUTAM includes
 
+//#include "sim/real.hh"
 namespace gem5
 {
 
@@ -448,6 +451,7 @@ CPU::CPUStats::CPUStats(CPU *cpu)
 void
 CPU::tick()
 {
+    //calculatePriority(curTick());//GAUTAM
     DPRINTF(O3CPU, "\n\nO3CPU: Ticking main, O3CPU.\n");
     assert(!switchedOut());
     assert(drainState() != DrainState::Drained);
@@ -1218,6 +1222,38 @@ CPU::addInst(const DynInstPtr &inst)
     return --(instList.end());
 }
 
+uint64_t instCommitted[8] = {0,0,0,0,0,0,0,0};//GAUTAM copied SAKSHI'S code
+
+uint64_t dumpStatsAfter = 20000000;
+
+Tick lastPeriod = 0;
+bool dumpflag = true;
+
+int readCoreId(std::string name) {		//reading first integer from a string as a core id
+
+	std::vector<char> v(name.length() + 1);
+	std::strcpy(&v[0], name.c_str());
+	char* p = &v[0];
+	long int core = -1;
+	while (*p) { // While there are more characters to process...
+	    if (isdigit(*p)) { // Upon finding a digit, ...
+	        core = strtol(p, &p, 10); // Read a number, ...
+//	        printf("CPU id %d\n", int(core)); // and print it.
+	        break;
+	    }
+	    else { // Otherwise, move on to the next character.
+	        p++;
+	    }
+	}
+	if(core > 9) {
+		core = core - 10;
+	}
+	if((name.find(".cpu.") != std::string::npos) || (!name.compare("system.cpu"))) {
+		return 0;
+	}
+	return int(core);
+}
+
 void
 CPU::instDone(ThreadID tid, const DynInstPtr &inst)
 {
@@ -1226,7 +1262,24 @@ CPU::instDone(ThreadID tid, const DynInstPtr &inst)
         thread[tid]->numInst++;
         thread[tid]->threadStats.numInsts++;
         cpuStats.committedInsts[tid]++;
+        /*SAKSHI*/
+        int core = readCoreId(name());
+        //simInstPerInterval[core]++;
+        instCommitted[core]++;
+//        std::cout << curTick() << "\t" << name() << "\tinstCommitted:core " << core << "\tis: " << instCommitted[core] << "\n";
 
+//        std::cout << curTick() << "\t" << name() << "\tperiodicInstCommitted:core " << core << "\tis: " << periodicInstCommitted[core] << "\n";
+
+        if(instCommitted[core] == dumpStatsAfter) {
+            if(dumpflag) {
+            	//resetCoreStats();SAKSHI implemented function NA
+            	//resetL3QStats(curTick());this function aint available in this version
+                //ThreadContext *tc = threadContexts[0];
+                pseudo_inst::dumpresetstats(threadContexts[0], 0, 0);
+                dumpflag = false;
+            }
+        }
+        /*SAKSHI*/
         // Check for instruction-count-based events.
         thread[tid]->comInstEventQueue.serviceEvents(thread[tid]->numInst);
     }

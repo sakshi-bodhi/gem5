@@ -760,7 +760,12 @@ Sequencer::makeRequest(PacketPtr pkt)
         !pkt->req->isHTMAbort()) {
         return RequestStatus_BufferFull;
     }
-//    std::cout << curTick() << "\tSAKSHI_DEBUG Sequencer makeRequest()\t" << name() << "\tpkt->req " << pkt->req << "\tpkt->req->PC" << pkt->req->getPC() << "\tpktAddr" << pkt->getAddr() << "\n";
+
+    /*GAUTAM*/
+    if(!m_mandatory_q_ptr->areNSlotsAvailable(1, gem5::curTick())){//if the mandatoryQueue is full dont send
+        return RequestStatus_BufferFull;
+    }
+    /*GAUTAM*/
 
     RubyRequestType primary_type = RubyRequestType_NULL;
     RubyRequestType secondary_type = RubyRequestType_NULL;
@@ -935,10 +940,6 @@ Sequencer::issueRequest(PacketPtr pkt, RubyRequestType secondary_type)
     assert(latency > 0);
 
     assert(m_mandatory_q_ptr != NULL);
-
-//    std::cout << curTick() << "\tSAKSHI_DEBUG issueRequest enqueue()\t" << name() << "\tpkt->req " << pkt->req << "\tmsg: " << msg << "\tcore_id " << core_id << "\tproc_id " << proc_id << "\n";
-//    std::cout << curTick() << "\tSAKSHI_DEBUG issueRequest enqueue()\t" << name() << "\tMsgReqPtr: " << msg->getRequestPtr() << "\tMsgPC: " << msg->getProgramCounter() << "\n";
-
     m_mandatory_q_ptr->enqueue(msg, clockEdge(), latency);
 }
 
